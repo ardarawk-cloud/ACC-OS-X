@@ -1,5 +1,5 @@
 // Legacy deploy validation marker: acc-os-x-maps-v17-roblox-icon-proxy
-const CACHE="acc-os-x-v35-owner-upload-links-20261104";
+const CACHE="acc-os-x-v36-reliable-offline-20261128";
 const MAP_CACHE="acc-os-x-maps-v18-mount-bbya-correct-place";
 const MAP_ICON_REV="KAI_ONE_MY_MAPS_V18_MOUNT_BBYA_CORRECT_PLACE";
 const MAP_CORE=[
@@ -79,53 +79,85 @@ const FORCE_FRESH=new Set([
   "/bali-wedding-dj-launcher-v1.js",
   "/sync-cctv-launcher-v1.js"
 ]);
-self.addEventListener("install",event=>event.waitUntil(
+// Network-first for same-origin static assets. Never cache APIs or authenticated requests.
+function validStatic(response, url) {
+  if (!response || !response.ok || response.redirected) return false;
+  const type = (response.headers.get("Content-Type") || "").toLowerCase();
+  if (/\.m?js$/i.test(url.pathname)) return /javascript|ecmascript/.test(type);
+  if (/\.css$/i.test(url.pathname)) return type.includes("text/css");
+  if (/\.(json|webmanifest)$/i.test(url.pathname)) return /json|manifest/.test(type);
+  if (/\.(png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)) return type.startsWith("image/");
+  return true;
+}
+async function precache(cacheName, paths, required = new Set()) {
+  const cache = await caches.open(cacheName);
+  const results = await Promise.allSettled(paths.map(async path => {
+    const url = new URL(path, self.location.href);
+    const request = new Request(url.href, {cache:"reload"});
+    const response = await fetch(request);
+    if (!validStatic(response, url)) throw new Error("Invalid static asset: " + path);
+    await cache.put(request, response);
+  }));
+  for (let i = 0; i < results.length; i++) {
+    if (results[i].status === "rejected" && required.has(paths[i])) throw results[i].reason;
+  }
+}
+self.addEventListener("install", event => event.waitUntil(
   Promise.all([
-    caches.open(CACHE).then(cache=>cache.addAll(CORE)),
-    caches.open(MAP_CACHE).then(cache=>cache.addAll(MAP_CORE))
-  ]).then(()=>self.skipWaiting())
+    precache(CACHE, CORE, new Set(["./index.html","./app.js"])),
+    precache(MAP_CACHE, MAP_CORE)
+  ]).then(() => self.skipWaiting())
 ));
-self.addEventListener("activate",event=>event.waitUntil(
-  caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE&&key!==MAP_CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())
+self.addEventListener("activate", event => event.waitUntil(
+  caches.keys().then(keys => Promise.all(keys.filter(key =>
+    key.startsWith("acc-os-x-") && key !== CACHE && key !== MAP_CACHE
+  ).map(key => caches.delete(key)))).then(() => self.clients.claim())
 ));
-self.addEventListener("fetch",event=>{
-  const url=new URL(event.request.url);
-  if(url.hostname===LEGACY_CONNECTOR_HOST){
-    const target=new URL(event.request.url);
-    target.hostname=V2_CONNECTOR_HOST;
+async function offlineResponse(request, url, cacheName, mapKey) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(mapKey || request) || (mapKey ? await cache.match(request) : undefined);
+  if (validStatic(hit, url)) return hit;
+  if (request.mode === "navigate") {
+    const shell = await cache.match(new URL("./index.html", self.location.href).href);
+    if (shell && shell.ok) return shell;
+    return new Response("ACC OS X sedang offline. Sambungkan internet untuk membuka aplikasi.", {
+      status:503, headers:{"Content-Type":"text/plain;charset=UTF-8","Cache-Control":"no-store"}
+    });
+  }
+  // A missing script, image, or stylesheet must never receive the HTML app shell.
+  return Response.error();
+}
+self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url);
+  if (url.hostname === LEGACY_CONNECTOR_HOST) {
+    const target = new URL(event.request.url);
+    target.hostname = V2_CONNECTOR_HOST;
     event.respondWith(fetch(new Request(target.toString(),event.request)));
     return;
   }
-  if(event.request.method!=="GET")return;
-  if(url.pathname.startsWith("/api/"))return;
-
-  if(url.pathname.startsWith("/__acc_native/")) return;
-
-  if(MAP_NETWORK_PATHS.has(url.pathname)){
-    const mapKey=new Request(`${url.origin}${url.pathname}`);
-    const request=new Request(event.request,{cache:"reload"});
-    event.respondWith(
-      fetch(request).then(response=>{
-        if(response.ok){
-          const copy=response.clone();
-          caches.open(MAP_CACHE).then(cache=>cache.put(mapKey,copy)).catch(()=>{});
-        }
-        return response;
-      }).catch(()=>caches.open(MAP_CACHE).then(cache=>cache.match(mapKey)).then(hit=>hit||caches.match(event.request)).then(hit=>hit||Response.error()))
-    );
-    return;
-  }
-
-  const request=FORCE_FRESH.has(url.pathname)
-    ? new Request(event.request,{cache:"reload"})
-    : event.request;
-
-  event.respondWith(fetch(request).then(response=>{
-    if(response.ok&&url.origin===self.location.origin){
-      const copy=response.clone();
-      caches.open(CACHE).then(cache=>cache.put(event.request,copy)).catch(()=>{});
+  if (url.origin !== self.location.origin || event.request.method !== "GET") return;
+  if (url.pathname.startsWith("/api/") || url.pathname === "/api" || url.pathname === "/health" ||
+      url.pathname.startsWith("/__acc_native/") ||
+      event.request.headers.has("Authorization") || event.request.headers.has("X-ACC-Access-Code")) return;
+  const isMap = MAP_NETWORK_PATHS.has(url.pathname);
+  const cacheName = isMap ? MAP_CACHE : CACHE;
+  const mapKey = isMap ? new Request(url.origin + url.pathname) : null;
+  const request = isMap || FORCE_FRESH.has(url.pathname)
+    ? new Request(event.request,{cache:"reload"}) : event.request;
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request);
+      if (validStatic(response, url) && !/no-store|private/i.test(response.headers.get("Cache-Control") || "")) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(cacheName).then(cache => cache.put(mapKey || event.request, copy)).catch(() => {}));
+      }
+      if (response.ok && !validStatic(response, url) && /\.(m?js|css|json|webmanifest|png|jpg|jpeg|webp|svg|ico)$/i.test(url.pathname)) {
+        return offlineResponse(event.request, url, cacheName, mapKey);
+      }
+      return response;
+    } catch {
+      return offlineResponse(event.request, url, cacheName, mapKey);
     }
-    return response;
-  }).catch(()=>caches.match(event.request).then(hit=>hit||caches.match("./index.html"))));
+  })());
 });
-self.addEventListener("message",event=>{if(event.data?.type==="SKIP_WAITING")self.skipWaiting();});
+self.addEventListener("message", event => {if(event.data?.type==="SKIP_WAITING") self.skipWaiting();});
