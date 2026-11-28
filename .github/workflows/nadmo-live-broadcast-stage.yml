@@ -7,6 +7,10 @@ on:
       - "apps/nadmo-live-broadcast/**"
       - ".github/workflows/nadmo-live-broadcast-stage.yml"
   workflow_dispatch:
+# Avoid accumulating obsolete queued runs on rapid staging commits.
+concurrency:
+  group: nadmo-live-broadcast-stage-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-24.04
