@@ -1,0 +1,5 @@
+# Generated secrets and runtime config: NEVER commit.
+runtime/
+.env
+*.key
+*.pem
