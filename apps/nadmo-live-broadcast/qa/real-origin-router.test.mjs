@@ -1,5 +1,5 @@
 // End-to-end staging integration: actual MediaMTX HLS manifests + real controller state.
-// CI runs this against two Docker media origins publishing synthetic test audio/video.
+// CI supports Docker MediaMTX or native FFmpeg/Python HLS origins; both publish synthetic audio/video.
 // The URL mapper is ONLY for localhost CI; production code still requires HTTPS and allowlisted hosts.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -54,8 +54,19 @@ try {
  assert.equal(before.url,sources[0].url);
  assert.equal(before.sources.every(x=>x.healthy),true,'both real origins should initially be ready');
 
- // The publisher remains alive and feeds backup even when the primary container dies.
- execFileSync('docker',['stop','nadmo-media-test-a'],{stdio:'ignore',timeout:30000});
+ // One synthetic publisher remains alive and feeds backup while only the
+ // primary media delivery process is stopped. Docker and native modes differ
+ // solely in the failure injection; all route/health assertions are identical.
+ if(process.env.NADMO_MEDIA_TEST_MODE==='native'){
+  const pid=Number(process.env.NADMO_PRIMARY_SERVER_PID);
+  assert.ok(Number.isSafeInteger(pid)&&pid>1,'known primary HTTP test PID required');
+  process.kill(pid,'SIGTERM');
+  await new Promise(resolve=>setTimeout(resolve,400));
+ }else if(!process.env.NADMO_MEDIA_TEST_MODE||process.env.NADMO_MEDIA_TEST_MODE==='docker'){
+  execFileSync('docker',['stop','nadmo-media-test-a'],{stdio:'ignore',timeout:30000});
+ }else{
+  throw new Error('Unknown NADMO_MEDIA_TEST_MODE');
+ }
  await room.alarm();
  const after=await readRoute();
  assert.equal(after.mode,'BACKUP','failed real primary must trigger backup');
@@ -67,7 +78,7 @@ try {
  assert.match(await backupResponse.text(),/#EXTM3U/);
  assert.ok(manifestFetches>=6,'controller must have probed both real origins');
  assert.ok(alarms.length>=4,'configuration and alarms must schedule follow-up health checks');
- console.log('PASS: real MediaMTX manifests -> controller PRIMARY -> primary Docker failure -> BACKUP, HLS still playable, no production source');
+ console.log('PASS: real MediaMTX manifests -> controller PRIMARY -> primary origin failure -> BACKUP, HLS still playable, no production source');
 } finally {
  globalThis.fetch=realFetch;
 }
