@@ -51,15 +51,22 @@ The metadata controller never proxies HLS manifests, video segments or stream co
 - No stream keys or service tokens in browser, repository or route API.
 - JWT/signed HLS playlists and URL lifetimes require a later audited access design. This stage only tests public non-sensitive origin URLs.
 - Never expose platform admin credentials or private host session to the media origin.
-- HLS origins must supply CORS only to allowed player origins, correct MIME types and supported HEAD responses; authenticate publisher separately.
+- HLS origins must supply CORS only to allowed player origins, correct MIME types and valid GET playlist responses; authenticate publisher separately.
 - Require resource exhaustion, DRM/stream rights, moderation, and consent checks prior to public rollout.
 - Peer-assisted streaming is not inherently free: viewer upload, NAT/TURN, mobile battery and potential IP discovery must be disclosed and user-controlled.
 
 ## Quality and release gates
 Tests run on GitHub Actions: allowed/unallowed origins, token-protected admin/probe, bounded and valid HLS manifests (including false HTTP 200, invalid/empty, expired, oversized and redirects), 2-sample health, primary->backup via actual alarm, anti-flapping, backup->primary, stale data, missing database, no video proxy.
 The `qa/media-smoke.sh` pipeline now starts two real MediaMTX Docker origins and one FFmpeg synthetic video+audio publisher. It fetches real HLS playlists and media segments, runs `qa/real-origin-router.test.mjs` through the actual BroadcastHub alarm/route logic against both local HLS origins, stops the primary container, and requires the real backup to remain playable and be selected. HTTPS hostnames in the controller are mapped to localhost by a CI-only fetch shim; **this does not prove public TLS delivery or distinct physical failure domains**.
+## Status verified 28 November 2026
+- Local transport test **PASS**: one FFmpeg audio+video source produced two distinct local HLS outputs; both served MPEG-TS media and the backup continued to serve media after the primary HTTP origin was stopped. This proves local media transport only, NOT the remote/Android host experience.
+- Added Docker-free `qa/media-smoke-native.sh`, integrated with `qa/real-origin-router.test.mjs` for automatic controller and real-media checks when CI runners are available. Local manual transport test was successful; the latest combined controller script has NOT yet been confirmed by CI.
+- Added `infra/self-hosted/` MediaMTX local-only bootstrap, Docker Compose and generated private publisher credentials; source committed, but no MediaMTX container was provisioned on any owner device or public host.
+- GitHub Actions #20–24 **cancelled after remaining queued approximately 15 days**. Earlier #19 PASS covers the older implementation only. The new workflow uses concurrency cancellation to avoid obsolete queued jobs.
+- Cloudflare `nadmo-live-broadcast-stage` v7 remains deployed in isolation; no origin allowlist is active; route remains WAITING. Cloudflare production Worker v470 is unchanged.
+
 HTTP smoke on stage: /health, /api/route/demo, /watch/demo, unauthorized configuration.
-NOT DONE: MediaMTX primary/backup installed, host-to-origin publish integration, real origin connectivity, real video playback, network switch/recovery, simultaneous 50/100/1K real viewers, actual egress billing; NEED owner approval to activate paid capacity or modify production.
+NOT DONE: persistent independent MediaMTX primary/backup servers, Android/browser host-to-origin ingest, publicly reachable HTTPS HLS, real mobile video playback and network switch/recovery, simultaneous 50/100/1K viewer load, actual egress billing; owner approval required before activating paid capacity or changing production.
 No production changes allowed until verified staging and rollback tests.
 
 ## Cost & OFFGRID policies
