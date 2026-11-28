@@ -429,9 +429,17 @@
     for(let i=0;i<posters.length;i++){const p=posters[i],label=txt(p.label)||txt(data?.masterRuntime?.series?.[i])||`Item ${i+1}`,key=`${profile.id}:${generation}:batch:${i+1}`,base64=await within(composePoster(profile,p,i,posters.length,label),45000,`POSTER_LOCAL_COMPOSE_${i+1}`);await within(mediaPut(key,base64),8000,`POSTER_LOCAL_STORE_${i+1}`);built.push({index:i+1,label,mediaKey:key,headline:txt(p.plan?.headline),subhead:txt(p.plan?.subhead),subjectAnchor:txt(p.plan?.subjectAnchor)});}
     row.package.batchCount=built.length;row.package.batchLabels=built.map(x=>x.label);row.package.batchPosters=built;row.package.batchPublished=Array.from({length:built.length},()=>null);row.package.posterMediaKey="";row.package.publishedPostId="";row.package.publishedAt="";row.package.publishState="READY";row.package.lastPublishError="";addMessage(profile.id,"kai",`${built.length} POSTER BATCH SIAP ✅`);
   }
+  function hasPublishedItems(pkg){return Boolean(txt(pkg?.publishedPostId)||pkg?.batchPublished?.some(item=>txt(item?.postId)));}
   async function execute(command){
-    const profile=currentProfile();if(!profile.id)return;const row=lane(profile.id),clean=txt(command);if(!clean)return;addMessage(profile.id,"user",clean);refresh();
+    if(runtimeBusy)return;
+    const profile=currentProfile();if(!profile.id)return;const row=lane(profile.id),clean=txt(command);if(!clean)return;
     const op=/^(k|konten|content)\b/i.test(clean)?"K":/^(p|poster)\b/i.test(clean)?"P":/^(c|caption)\b/i.test(clean)?"C":/^(n|next|lanjut)\b/i.test(clean)?"N":"CHAT";
+    if((op==="P"||op==="C")&&hasPublishedItems(row.package)){
+      setStatus("Paket sudah memiliki item terbit. Gunakan N/K untuk paket baru.",true);return;
+    }
+    setBusy(true,"Memeriksa kesiapan KAI…");
+    try{
+    addMessage(profile.id,"user",clean);refresh();
     if(!hasAiAccess()){
       addMessage(profile.id,"kai","AI ACCESS belum terhubung. Tekan CONNECT AI sekali untuk mengaktifkan K / P / C / N.");
       setStatus("AI ACCESS REQUIRED // CONNECT AI",true);
@@ -448,7 +456,6 @@
     }
     if((op==="P"||op==="C")&&!txt(row.package.material)){addMessage(profile.id,"kai","K belum ada. Buat/approve konten dulu dengan K.");refresh();return;}
     setBusy(true,op==="P"?"KAI sedang membuat poster…":op==="C"?"KAI sedang membuat caption…":"KAI sedang menyusun output…");
-    try{
       const data=await callCopilot(profile,row,clean);
       if(data.kind==="material"){await resetForMaterial(row,data);addMessage(profile.id,"kai",data.reply);}
       else if(data.kind==="poster"){await storeSinglePoster(profile,row,data);}
@@ -471,6 +478,8 @@
     const text=txt(caption);if(!text)throw new Error("Caption wajib diisi.");
     if(text.length>60000)throw new Error("Caption terlalu panjang.");
     if(!file?.size||file.size>8*1024*1024)throw new Error("Pilih poster JPG, PNG, atau WebP maksimal 8 MB.");
+    setBusy(true,"Memeriksa file poster…");
+    try{
     const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
     const mime=header[0]===255&&header[1]===216&&header[2]===255?"image/jpeg":header.slice(0,8).join(",")==="137,80,78,71,13,10,26,10"?"image/png":String.fromCharCode(...header.slice(0,4))==="RIFF"&&String.fromCharCode(...header.slice(8,12))==="WEBP"?"image/webp":"";
     if(!mime)throw new Error("Format poster harus JPG, PNG, atau WebP yang valid.");
@@ -505,7 +514,7 @@
       window.dispatchEvent(new CustomEvent("acc-produce-package-updated",{detail:{channelId,kind:"owner_upload",revision:REVISION}}));
       return {channelId,mediaKey:key,count,index};
     }catch(error){store.channels[channelId]=before;await mediaDelete(key);throw error;}
-    finally{setBusy(false);refresh();}
+    }finally{setBusy(false);refresh();}
   }
   function publishTarget(main,channelId){return main?.settings?.publishMappings?.[channelId]||FALLBACK_TARGETS[channelId]||null;}
   function publishEndpoint(){const configured=txt(localStorage.getItem(PUBLISH_ENDPOINT_KEY));if(!configured)return DEFAULT_PUBLISH_ENDPOINT;return configured.replace("acc-publish-connector.ardarawk.workers.dev","acc-publish-connectorv2.ardarawk.workers.dev");}
