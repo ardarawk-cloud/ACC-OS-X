@@ -3,7 +3,7 @@
 // Rescue layers may recover model/runtime failures, but never authentication failures.
 import baseWorker from "./worker-map-icon-proxy-v1.js";
 
-const REVISION = "PRODUCE_OWNER_ACCESS_GUARD_V1";
+const REVISION = "PRODUCE_OWNER_ACCESS_GUARD_V2";
 const GUARDED = new Set(["/api/acc-ai", "/api/acc-image"]);
 
 function json(data, status = 200, headersLike = null) {
@@ -25,7 +25,10 @@ function deny(request, env) {
   if (!supplied) {
     return json({ok:false,error:"ACCESS_CODE_REQUIRED: ACC AI access code required.",errorDetail:{code:"ACCESS_CODE_REQUIRED",message:"ACC AI access code required."},produceAccessGuard:REVISION},401);
   }
-  if (expected && supplied !== expected) {
+  if (!expected) {
+    return json({ok:false,error:"ACCESS_SECRET_MISSING: Owner access is not configured on server.",errorDetail:{code:"ACCESS_SECRET_MISSING",message:"Owner access is not configured on server."},produceAccessGuard:REVISION},503);
+  }
+  if (supplied !== expected) {
     return json({ok:false,error:"ACCESS_DENIED: Invalid ACC AI access code.",errorDetail:{code:"ACCESS_DENIED",message:"Invalid ACC AI access code."},produceAccessGuard:REVISION},403);
   }
   return null;
@@ -39,7 +42,7 @@ async function health(request, env, ctx) {
     ...payload,
     produceAccessGuard:"ACTIVE",
     produceAccessGuardRevision:REVISION,
-    produceAuthPolicy:"OWNER_CODE_REQUIRED_FOR_GENERATIVE_POST",
+    produceAuthPolicy:"OWNER_CODE_REQUIRED_FAIL_CLOSED",
     accessSecretConfigured:Boolean(expectedAccess(env))
   }, upstream.status, upstream.headers);
 }
@@ -67,7 +70,9 @@ export default {
         browserBinding:Boolean(env?.BROWSER),
         accessSecretConfigured:Boolean(expectedAccess(env)),
         commands:["K","P","C","N"],
-        auth:"OWNER_CODE_REQUIRED"
+        auth:"OWNER_CODE_REQUIRED",
+        authReady:Boolean(expectedAccess(env)),
+        authPolicy:"FAIL_CLOSED"
       });
     }
 
