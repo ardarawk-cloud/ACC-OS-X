@@ -18,6 +18,7 @@
       const existing=document.querySelector(`script[data-acc-home-chain="${key}"]`);
       if(existing){
         if(existing.dataset.loaded==="1") return resolve();
+        if(existing.dataset.failed==="1"){ existing.remove(); return loadScript(key,src); }
         existing.addEventListener("load",()=>resolve(),{once:true});
         existing.addEventListener("error",()=>reject(new Error(`LOAD_FAILED:${key}`)),{once:true});
         return;
@@ -27,7 +28,7 @@
       script.async=false;
       script.dataset.accHomeChain=key;
       script.addEventListener("load",()=>{script.dataset.loaded="1";resolve();},{once:true});
-      script.addEventListener("error",()=>reject(new Error(`LOAD_FAILED:${key}`)),{once:true});
+      script.addEventListener("error",()=>{script.dataset.failed="1";script.remove();reject(new Error(`LOAD_FAILED:${key}`));},{once:true});
       document.head.appendChild(script);
     });
   }
@@ -81,6 +82,7 @@
   });
   window.addEventListener("pageshow",schedule);
   window.addEventListener("focus",schedule);
+  window.addEventListener("online",schedule);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)schedule();});
 
   window.ACCHomeLauncherChain=Object.freeze({revision:REVISION,render:schedule});
