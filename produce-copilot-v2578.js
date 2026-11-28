@@ -484,7 +484,6 @@
     const mime=header[0]===255&&header[1]===216&&header[2]===255?"image/jpeg":header.slice(0,8).join(",")==="137,80,78,71,13,10,26,10"?"image/png":String.fromCharCode(...header.slice(0,4))==="RIFF"&&String.fromCharCode(...header.slice(8,12))==="WEBP"?"image/webp":"";
     if(!mime)throw new Error("Format poster harus JPG, PNG, atau WebP yang valid.");
     const row=lane(channelId),before=structuredClone(row),spec=contractSpec(channelId),count=Math.max(1,spec.count);
-    if(newPackage&&hasPublishedItems(row.package)&&count>1&&row.package.batchPublished.filter(item=>txt(item?.postId)).length<count)throw new Error("Selesaikan item batch yang belum terbit sebelum membuat paket baru.");
     if(!Number.isInteger(index)||index<0||index>=count)throw new Error("Item batch tidak valid.");
     if(!newPackage){
       const published=count>1?row.package.batchPublished?.[index]?.postId:row.package.publishedPostId;
