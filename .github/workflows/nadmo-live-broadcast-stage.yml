@@ -10,13 +10,16 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
       - name: Verify failover and database error isolation
         run: node apps/nadmo-live-broadcast/qa/broadcast.test.mjs
+      - name: Verify Docker-free dual HLS transport + actual failover controller
+        timeout-minutes: 3
+        run: bash apps/nadmo-live-broadcast/qa/media-smoke-native.sh
       - name: Verify actual MediaMTX dual-origin video transport (no cloud production)
         timeout-minutes: 5
         run: bash apps/nadmo-live-broadcast/qa/media-smoke.sh
