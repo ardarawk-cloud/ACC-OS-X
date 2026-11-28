@@ -1,0 +1,18 @@
+# NADMO LIVE MEDIA NODE — local-only bootstrap, not a public deployment.
+# Run one copy on each independent host only after hardening and authorizing costs.
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:1.21.3
+    restart: unless-stopped
+    volumes:
+      - ./runtime/mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "127.0.0.1:1935:1935/tcp" # local RTMP ingest only; not public
+      - "127.0.0.1:8888:8888/tcp" # local HLS playback only; not public
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
