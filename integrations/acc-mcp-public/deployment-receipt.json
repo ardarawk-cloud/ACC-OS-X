@@ -1,0 +1,19 @@
+{
+  "version": "0.1.0",
+  "sourceCommit": "6a520064c7e8f8a9314ed9806c2bfa7771eed523",
+  "worker": "acc-enterprise-mcp-public",
+  "deploymentId": "4d103acf538f42758753cb6e791aac48",
+  "deployedAt": "2026-11-29T21:25:08.016796Z",
+  "mcpUrl": "https://acc-enterprise-mcp-public.ardarawk.workers.dev/mcp",
+  "healthUrl": "https://acc-enterprise-mcp-public.ardarawk.workers.dev/health",
+  "verified": {
+    "cloudflareUpload": true,
+    "workersDevEnabled": true,
+    "externalHealth": true,
+    "protocolHandshake": false,
+    "chatgptInstalled": false
+  },
+  "scope": "public-read-only",
+  "billingChanges": false,
+  "productionWorkerModified": false
+}
