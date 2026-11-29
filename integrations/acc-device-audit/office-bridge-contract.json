@@ -1,0 +1,62 @@
+{
+  "schema": "acc.office.bridge.v1",
+  "status": "contract-only",
+  "authority": {
+    "project": "ACC OS X",
+    "office": "https://hq.nadmo.id/",
+    "officeRepository": "ardarawk-cloud/nadmo-cloud-agent",
+    "source": "GitHub commit + actual deployment receipt"
+  },
+  "transport": {
+    "mode": "owner-authenticated",
+    "publicTelemetry": false,
+    "privateDataPublicMcp": false,
+    "automaticUpload": false
+  },
+  "events": [
+    {
+      "type": "device.audit.captured",
+      "payloadSchema": "acc.device.audit.v1",
+      "fields": [
+        "captured_at",
+        "device_type",
+        "ram",
+        "cpu",
+        "storage",
+        "top_processes_by_ram",
+        "android"
+      ]
+    },
+    {
+      "type": "project.deployment.verified",
+      "fields": [
+        "project_id",
+        "source_commit",
+        "deployment_id",
+        "checked_at",
+        "evidence_url"
+      ]
+    },
+    {
+      "type": "task.checkpoint.updated",
+      "fields": [
+        "project_id",
+        "task_id",
+        "state",
+        "next_step",
+        "updated_at"
+      ]
+    }
+  ],
+  "requiredControls": [
+    "per-device enrollment",
+    "owner authentication",
+    "scoped access",
+    "explicit approval for mutating actions",
+    "revocable permissions",
+    "audit log",
+    "no arbitrary remote shell endpoint",
+    "no passwords or personal files in reports"
+  ],
+  "note": "Transport and Digital Office ingest not implemented; local audit reports are not automatically sent."
+}
