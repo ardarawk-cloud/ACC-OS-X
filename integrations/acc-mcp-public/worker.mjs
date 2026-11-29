@@ -1,11 +1,13 @@
 // ACC Enterprise Connector v0.1.0 — PUBLIC read-only pilot.
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const PROJECTS = Object.freeze([
   {id:"am-comics",name:"AM STUDIO Comics",url:"https://comics.nadmo.id/"},
   {id:"nadmo-live",name:"NADMO LIVE",url:"https://live.nadmo.id/app/"},
   {id:"kw-web",name:"Kertha Wisesa",url:"https://kerthawisesa.nadmo.id/"},
   {id:"wedding-dj",name:"Bali Wedding DJ",url:"https://bookbwd.nadmo.id/"},
-  {id:"rave-archive",name:"MILLENNIUM ERA",url:"https://millennium.nadmo.id/"}
+  {id:"rave-archive",name:"MILLENNIUM ERA",url:"https://millennium.nadmo.id/"},
+  {id:"digital-office",name:"ACC Digital Office",url:"https://hq.nadmo.id/"},
+  {id:"nadmo-studio",name:"NADMO Studio",url:"https://nadmo.id/"}
 ]);
 const noArgs={type:"object",properties:{},additionalProperties:false};
 const annotations={readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true};
