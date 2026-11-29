@@ -1,0 +1,18 @@
+{
+  "version": "0.1.1",
+  "sourceCommit": "0fd081879cff565ad9614a585e2ce709bd56dfd7",
+  "worker": "acc-enterprise-mcp-public",
+  "deploymentId": "5bb4a757d69e475489060d17dc18cf5b",
+  "deployedAt": "2026-11-29T21:31:37.244008Z",
+  "verified": {
+    "cloudflareUpload": true,
+    "externalHealth": true,
+    "digitalOfficePublicReachability": true,
+    "protocolHandshake": false,
+    "chatgptInstalled": false,
+    "deviceAgentPhysicalTest": false,
+    "digitalOfficePrivateSync": false
+  },
+  "billingChanges": false,
+  "productionWorkerModified": false
+}
