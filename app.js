@@ -2586,7 +2586,11 @@ Operational rules:
     const contexts=injectableContexts(task.channelId)
       .filter(item=>item.source!=="ACC_AI_CONSOLE"&&!/Mode LOCAL SAFE|ACC AI Mission/i.test(String(item.content||"")))
       .slice(0,8);
-    const upstreamAssets=isGm5Research?[]:state.assets.filter(item=>item.channelId===task.channelId&&item.output).slice(0,5).map(item=>({type:item.type,stage:item.stage,title:item.title,createdAt:item.createdAt,hasMedia:Boolean(item.mediaBase64||item.publicUrl),mimeType:item.mimeType||null,output:String(item.output||"").slice(0,2200)}));
+    const runStart=Date.parse(wf.startedAt||"");
+    const upstreamAssets=isGm5Research?[]:state.assets.filter(item=>
+      item.channelId===task.channelId&&item.output&&
+      (!Number.isFinite(runStart)||Date.parse(item.createdAt||"")>=runStart)
+    ).slice(0,5).map(item=>({assetId:item.id,type:item.type,stage:item.stage,title:item.title,createdAt:item.createdAt,hasMedia:Boolean(item.mediaBase64||item.publicUrl),mimeType:item.mimeType||null,output:String(item.output||"").slice(0,2200)}));
     const eligibleQueue=state.queue.filter(item=>
       item.channelId===task.channelId&&
       ["RUNNING","WAITING"].includes(item.status)&&
@@ -2599,7 +2603,7 @@ Operational rules:
       workspace:{id:workspace.id,name:workspace.name},
       profile:{id:profile.id,code:profile.code,name:profile.name,kind:profile.kind,department:profile.dept,category:profile.category,status:profile.status,platform:profile.platform,cadence:profile.cadence,workflow:profile.workflow,productionFormat:profile.productionFormat,communication:profile.communication,mission:profile.mission,canon:profile.canon},
       role:state.activeRole,
-      workflow:{status:wf.status,stage:wf.stage,progress:wf.progress,approvalNotes:wf.approvalNotes,revisionTarget:wf.revisionTarget},
+      workflow:{status:wf.status,stage:wf.stage,progress:wf.progress,approvalNotes:wf.approvalNotes,revisionTarget:wf.revisionTarget,startedAt:wf.startedAt||null},
       workerTask:{id:task.id,stage:task.stage,workerType:task.workerType,workerName:task.workerName,goal:task.goal,source:task.source||"AI_ROUTER",autoApply:Boolean(task.autoApply)},
       queueMission:queueMission?{title:queueMission.title,priority:queueMission.priority,status:queueMission.status,brief:String(queueMission.brief||"").slice(0,1600)}:null,
       upstreamAssets,
