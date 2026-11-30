@@ -274,19 +274,19 @@
       try { return JSON.parse(localStorage.getItem(STATE_KEY) || "{}"); }
       catch { return {}; }
     };
-    const latest = (assets, channelId, stage, mediaMode="any") =>
-      assets.find(a => {
-        if (a?.channelId !== channelId || String(a?.stage || "").toUpperCase() !== stage || !txt(a?.output)) return false;
-        const media = Boolean(a?.mediaBase64 || a?.publicUrl || String(a?.type || "").toUpperCase() === "IMAGE");
-        return mediaMode === "media" ? media : mediaMode === "text" ? !media : true;
-      }) || null;
+    const mediaOf = a => Boolean(a?.mediaBase64 || a?.publicUrl || String(a?.type || "").toUpperCase() === "IMAGE");
+    const stageOf = a => String(a?.stage || "").toUpperCase();
+    const sameAsset = (a,row) => row?.assetId
+      ? a?.id === row.assetId && stageOf(a) === stageOf(row) && mediaOf(a) === Boolean(row.hasMedia)
+      : Boolean(row?.createdAt && row?.title && a?.createdAt === row.createdAt && a?.title === row.title &&
+          stageOf(a) === stageOf(row) && mediaOf(a) === Boolean(row.hasMedia));
+    const latest = (assets, stage) => assets.find(a => stageOf(a) === stage && !mediaOf(a) && txt(a?.output)) || null;
 
     const section = (raw, name, nextNames=[]) => {
       const stop = nextNames.join("|");
-      const re = new RegExp(
-        `^\\s*${name}\\s*:\\s*([\\s\\S]*?)${stop ? `(?=^\\s*(?:${stop})\\s*:|$)` : "$"}`,
-        "im"
-      );
+      const end = "(?![\\s\\S])";
+      const boundary = stop ? "(?=^[ \\t]*(?:" + stop + ")[ \\t]*:|" + end + ")" : end;
+      const re = new RegExp("^[ \\t]*" + name + "[ \\t]*:[ \\t]*([\\s\\S]*?)" + boundary, "im");
       const m = String(raw || "").match(re);
       return m ? txt(m[1]) : "";
     };
@@ -314,57 +314,44 @@
     const hydrateContext = body => {
       const stage = stageFromMessages(body);
       if (!stage || stage === "RESEARCH" || !body?.context?.profile?.id) return body;
-
       const persisted = readState();
-      const assets = Array.isArray(persisted?.assets) ? persisted.assets : [];
       const channelId = body.context.profile.id;
-      const incoming = Array.isArray(body.context.upstreamAssets) ? body.context.upstreamAssets : [];
-
-      const r = latest(assets, channelId, "RESEARCH", "text");
-      const s = latest(assets, channelId, "SCRIPT", "text");
-      const c = latest(assets, channelId, "CAPTION", "text");
-      const p = latest(assets, channelId, "POSTER", "text");
-
-      const fullByStage = {
-        RESEARCH: r ? compactResearch(r.output) : "",
-        SCRIPT: s ? compactText(s.output, 5200) : "",
-        CAPTION: c ? compactText(c.output, 1900) : "",
-        POSTER: p ? compactText(p.output, 2600) : ""
-      };
-
+      const runStart = Date.parse(body.context.workflow?.startedAt || "");
+      const hasRun = Number.isFinite(runStart);
+      const assets = (Array.isArray(persisted?.assets) ? persisted.assets : []).filter(a =>
+        a?.channelId === channelId && (!hasRun || Date.parse(a.createdAt || "") >= runStart)
+      );
       const next = JSON.parse(JSON.stringify(body));
-      const rows = Array.isArray(next.context.upstreamAssets) ? next.context.upstreamAssets : [];
-
+      const incoming = Array.isArray(next.context.upstreamAssets) ? next.context.upstreamAssets : [];
+      const rows = incoming.filter(row => row && typeof row === "object" &&
+        (!row.channelId || row.channelId === channelId) &&
+        (!hasRun || Date.parse(row.createdAt || "") >= runStart));
+      const caps = {SCRIPT:5200,CAPTION:1900,POSTER:2600};
+      const outputOf = asset => stageOf(asset) === "RESEARCH" ? compactResearch(asset.output) :
+        compactText(asset.output, caps[stageOf(asset)] || 2200);
+      let restored = false;
       for (const row of rows) {
-        const st = String(row?.stage || "").toUpperCase();
-        if (!fullByStage[st]) continue;
-        if (st === "POSTER" && row?.hasMedia) continue;
-        row.output = fullByStage[st];
+        if (row.hasMedia || !["RESEARCH","SCRIPT","CAPTION","POSTER"].includes(stageOf(row))) continue;
+        const matches = assets.filter(a => sameAsset(a,row) && txt(a.output));
+        if (matches.length !== 1) continue;
+        const output = outputOf(matches[0]);
+        if (output) { row.output = output; restored = true; }
       }
-
-      const ensureStage = (st, output) => {
+      const ensureStage = st => {
+        // Legacy requests without a run identity may restore exact rows only.
+        if (!hasRun || rows.some(row => stageOf(row) === st && !row.hasMedia)) return;
+        const asset = latest(assets, st);
+        if (!asset) return;
+        const output = outputOf(asset);
         if (!output) return;
-        if (rows.some(x => String(x?.stage || "").toUpperCase() === st && !(st === "POSTER" && x?.hasMedia))) return;
-        rows.push({
-          type: st, stage: st, title: `${st} Context Bridge`,
-          createdAt: new Date().toISOString(), hasMedia: false,
-          mimeType: null, output
-        });
+        rows.push({assetId:asset.id,type:st,stage:st,title:asset.title,createdAt:asset.createdAt,hasMedia:false,mimeType:null,output});
+        restored = true;
       };
-
-      ensureStage("RESEARCH", fullByStage.RESEARCH);
-      if (stage === "CAPTION" || stage === "QC" || stage === "PUBLISHING") ensureStage("SCRIPT", fullByStage.SCRIPT);
-      if (stage === "QC" || stage === "PUBLISHING") {
-        ensureStage("POSTER", fullByStage.POSTER);
-        ensureStage("CAPTION", fullByStage.CAPTION);
-      }
-
-      next.context.upstreamAssets = rows.slice(0, 8);
-      next.context.clientContextBridge = {
-        revision: "BUILD250_CONTEXT_BRIDGE_V1",
-        stage,
-        restored: true
-      };
+      ensureStage("RESEARCH");
+      if (["CAPTION","QC","PUBLISHING"].includes(stage)) ensureStage("SCRIPT");
+      if (["QC","PUBLISHING"].includes(stage)) { ensureStage("POSTER"); ensureStage("CAPTION"); }
+      next.context.upstreamAssets = rows.slice(0,8);
+      next.context.clientContextBridge = {revision:"BUILD250_CONTEXT_BRIDGE_V2",stage,restored,scope:hasRun?"WORKFLOW_RUN":"EXACT_ASSET_ONLY"};
       return next;
     };
 
