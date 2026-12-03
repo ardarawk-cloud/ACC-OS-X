@@ -214,6 +214,12 @@
     const [code,platform]=meta.split("•").map(x=>txt(x));
     return {code,platform};
   }
+  function prioritizeMasterContexts(entries){
+    const masterOrder=["CHANNEL_PASSPORT","WORKFLOW_RULES","BRAND_CANON","CURRENT_STATE"];
+    const rank=entry=>{const i=masterOrder.indexOf(entry.type);return i<0?masterOrder.length:i;};
+    return entries.filter(entry=>entry&&entry.active!==false&&entry.type!=="AI_NOTE"&&entry.source!=="ACC_AI_CONSOLE"&&!/^ACC AI Note\s*[—-]/i.test(String(entry.title||"")))
+      .sort((a,b)=>rank(a)-rank(b));
+  }
   function currentProfile(){
     const main=readMain();
     const channelId=txt(main.activeChannelId)||txt(document.getElementById("channel-select")?.value);
@@ -221,8 +227,7 @@
     try{option=document.querySelector(`#channel-select option[value="${CSS.escape(channelId)}"]`);}catch{}
     const name=txt(option?.textContent)||txt(document.querySelector(".mission-live-card .card-title")?.textContent)||channelId;
     const meta=parseMeta();
-    const contexts=(Array.isArray(main?.ai?.contexts?.[channelId])?main.ai.contexts[channelId]:[])
-      .filter(x=>x?.active!==false).slice(0,12)
+    const contexts=prioritizeMasterContexts(Array.isArray(main?.ai?.contexts?.[channelId])?main.ai.contexts[channelId]:[]).slice(0,12)
       .map(x=>({type:x?.type||"",title:x?.title||"",version:x?.version||"",content:txt(x?.content).slice(0,2600),active:x?.active!==false}));
     const assets=Array.isArray(main.assets)?main.assets:[];
     const research=assets.find(a=>a?.channelId===channelId&&String(a?.stage||"").toUpperCase()==="RESEARCH"&&txt(a?.output));

@@ -870,7 +870,13 @@ Mission: ${profile.mission||"—"}`},
       });
     });
   };
-  const injectableContexts = channelId => ensureContexts(channelId).filter(item=>item.active && item.type!=="AI_NOTE" && !/^ACC AI Note\s*[—-]/i.test(String(item.title||"")));
+  function prioritizeMasterContexts(entries){
+    const masterOrder=["CHANNEL_PASSPORT","WORKFLOW_RULES","BRAND_CANON","CURRENT_STATE"];
+    const rank=entry=>{const i=masterOrder.indexOf(entry.type);return i<0?masterOrder.length:i;};
+    return entries.filter(entry=>entry&&entry.active!==false&&entry.type!=="AI_NOTE"&&entry.source!=="ACC_AI_CONSOLE"&&!/^ACC AI Note\s*[—-]/i.test(String(entry.title||"")))
+      .sort((a,b)=>rank(a)-rank(b));
+  }
+  const injectableContexts = channelId => prioritizeMasterContexts(ensureContexts(channelId));
 
   const addActivity = (action,channelId=activeChannel().id,stage=null) => {
     const wf = workflowFor(channelId);
