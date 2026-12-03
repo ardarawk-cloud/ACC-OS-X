@@ -1902,6 +1902,68 @@ Operational rules:
     }
   };
 
+  // Explicit, non-destructive cloud sync; the local vault remains usable offline.
+  const CLOUD_KNOWLEDGE_TYPES=new Set(["CHANNEL_PASSPORT","WORKFLOW_RULES","BRAND_CANON","CURRENT_STATE","CUSTOM"]);
+  const cloudKnowledgeRevisions=new Map();
+  let cloudKnowledgeBusy=false;
+  const cloudKnowledgeEntries=entries=>entries.filter(x=>x&&CLOUD_KNOWLEDGE_TYPES.has(x.type)&&x.source!=="ACC_AI_CONSOLE"&&!/^ACC AI Note\s*[—-]/i.test(String(x.title||"")))
+    .map(x=>({id:x.id,type:x.type,title:x.title,version:x.version,active:x.active!==false,content:String(x.content||"")}));
+  const cloudKnowledgeKey=x=>x.type==="CUSTOM"?"CUSTOM:"+x.id:x.type;
+  const sameKnowledge=(a,b)=>a.type===b.type&&a.title===b.title&&a.version===b.version&&a.active===b.active&&a.content===b.content;
+  const mergeCloudKnowledge=(local,remote)=>{
+    const index=new Map(cloudKnowledgeEntries(local).map(x=>[cloudKnowledgeKey(x),x]));
+    const additions=[],conflicts=[];
+    for(const entry of remote){
+      const existing=index.get(cloudKnowledgeKey(entry));
+      if(!existing){additions.push(entry);index.set(cloudKnowledgeKey(entry),entry);}
+      else if(!sameKnowledge(existing,entry))conflicts.push(entry.title);
+    }
+    return {additions,conflicts};
+  };
+  const cloudKnowledgeRequest=async payload=>{
+    const access=getAiAccessCode();if(!access)throw Error("Hubungkan AI ACCESS dahulu.");
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+    try{
+      const response=await fetch("/api/knowledge-sync",{method:"POST",headers:{"Content-Type":"application/json","X-ACC-Access-Code":access},body:JSON.stringify(payload),signal:controller.signal,cache:"no-store"});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok||!data?.ok)throw Error(data?.error==="REVISION_CONFLICT"?"Revisi cloud berubah. CLOUD PULL dahulu.":data?.error||"Cloud Knowledge belum tersedia.");
+      return data;
+    }finally{clearTimeout(timer);}
+  };
+  const syncCloudKnowledge=async action=>{
+    if(cloudKnowledgeBusy)return;
+    const channel=activeChannel(),channelId=channel.id;
+    cloudKnowledgeBusy=true;
+    try{
+      render();
+      const remote=await cloudKnowledgeRequest({action:"read",channelId});
+      if(!Array.isArray(remote.entries)||!(remote.revision===null||typeof remote.revision==="string"))throw Error("Snapshot cloud tidak valid.");
+      const local=ensureContexts(channelId),comparison=mergeCloudKnowledge(local,remote.entries);
+      if(action==="pull"){
+        if(comparison.conflicts.length){
+          cloudKnowledgeRevisions.delete(channelId);
+          throw Error("Konflik: "+comparison.conflicts.slice(0,3).join(", ")+". Data lokal dan cloud dipertahankan; samakan entri dahulu.");
+        }
+        const previous=state.ai.contexts[channelId];
+        if(comparison.additions.length){
+          state.ai.contexts[channelId]=[...local,...comparison.additions];
+          try{save();}catch(error){state.ai.contexts[channelId]=previous;throw error;}
+        }
+        cloudKnowledgeRevisions.set(channelId,remote.revision);
+        showToast(channel.name+" — "+(remote.revision===null?"Cloud masih kosong":comparison.additions.length+" entri ditambahkan; data lokal aman."));
+      }else if(action==="push"){
+        if(remote.revision!==null&&cloudKnowledgeRevisions.get(channelId)!==remote.revision)throw Error("CLOUD PULL dahulu sebelum memperbarui snapshot.");
+        if(comparison.additions.length)throw Error("Cloud berisi entri yang belum ada di perangkat. CLOUD PULL dahulu.");
+        const entries=cloudKnowledgeEntries(local);
+        if(!entries.length)throw Error("Tidak ada knowledge untuk disinkronkan.");
+        const result=await cloudKnowledgeRequest({action:"write",channelId,baseRevision:remote.revision,entries});
+        cloudKnowledgeRevisions.set(channelId,result.revision);
+        showToast(channel.name+" — Cloud tersimpan: "+result.count+" entri.");
+      }
+    }catch(error){showToast("CLOUD SYNC — "+String(error?.message||error));}
+    finally{cloudKnowledgeBusy=false;render();}
+  };
+
   const addContext = () => {
     const channel=activeChannel();
     if(!ui.contextDraftTitle.trim()||!ui.contextDraftContent.trim())return showToast("Judul dan isi context wajib diisi.");
@@ -2319,7 +2381,7 @@ Operational rules:
 
   const contextHtml=()=>{
     const channel=activeChannel(),contexts=ensureContexts(channel.id),activeCount=injectableContexts(channel.id).length;
-    return `<section class="section mono"><div class="card"><div class="row between wrap"><div><div class="eyebrow">${channel.code} • KNOWLEDGE VAULT</div><h2 class="card-title">CONTEXT PACKAGE</h2></div><span class="badge">${activeCount} INJECTED</span></div><p class="muted small">Only active production context is injected into AI tasks. ACC AI Notes are stored as history-only records and never reinjected automatically.</p><div class="divider"></div><div class="form-grid"><input id="context-title" class="input mono" placeholder="Custom context title" value="${escapeHtml(ui.contextDraftTitle)}"><textarea id="context-content" class="textarea mono" placeholder="Context instructions, canon, rules, current state...">${escapeHtml(ui.contextDraftContent)}</textarea><button class="btn purple mono" data-action="add-context">ADD CONTEXT ENTRY</button></div></div><div class="list" style="margin-top:17px">${contexts.map(entry=>`<div class="item"><div class="row between wrap"><div class="grow"><div class="eyebrow">${escapeHtml(entry.type)} • v${entry.version}</div><div class="item-title">${escapeHtml(entry.title)}</div></div>${entry.type==="AI_NOTE"?`<span class="status ready">HISTORY ONLY</span>`:`<button class="toggle ${entry.active?"on":""}" data-action="toggle-context" data-id="${entry.id}"></button>`}</div><div class="context-content">${escapeHtml(entry.content)}</div>${entry.type==="CUSTOM"||entry.type==="AI_NOTE"?`<button class="btn red small-btn mono" style="margin-top:11px" data-action="remove-context" data-id="${entry.id}">DELETE ${entry.type==="AI_NOTE"?"AI NOTE":"CUSTOM CONTEXT"}</button>`:""}</div>`).join("")}</div></section>`;
+    return `<section class="section mono"><div class="card"><div class="row between wrap"><div><div class="eyebrow">${channel.code} • KNOWLEDGE VAULT</div><h2 class="card-title">CONTEXT PACKAGE</h2></div><span class="badge">${activeCount} INJECTED</span></div><p class="muted small">Only active production context is injected into AI tasks. ACC AI Notes are stored as history-only records and never reinjected automatically.</p><div class="row wrap"><button class="btn cyan small-btn mono" data-action="cloud-knowledge-pull" ${cloudKnowledgeBusy?"disabled":""}>CLOUD PULL</button><button class="btn purple small-btn mono" data-action="cloud-knowledge-push" ${cloudKnowledgeBusy?"disabled":""}>CLOUD PUSH</button></div><p class="muted small">${cloudKnowledgeBusy?"Sinkronisasi berjalan…":cloudKnowledgeRevisions.has(channel.id)?"Cloud diperiksa pada sesi ini.":"Cloud belum diperiksa pada sesi ini."} Sinkronisasi manual per channel; catatan AI tidak diunggah.</p><div class="divider"></div><div class="form-grid"><input id="context-title" class="input mono" placeholder="Custom context title" value="${escapeHtml(ui.contextDraftTitle)}"><textarea id="context-content" class="textarea mono" placeholder="Context instructions, canon, rules, current state...">${escapeHtml(ui.contextDraftContent)}</textarea><button class="btn purple mono" data-action="add-context">ADD CONTEXT ENTRY</button></div></div><div class="list" style="margin-top:17px">${contexts.map(entry=>`<div class="item"><div class="row between wrap"><div class="grow"><div class="eyebrow">${escapeHtml(entry.type)} • v${entry.version}</div><div class="item-title">${escapeHtml(entry.title)}</div></div>${entry.type==="AI_NOTE"?`<span class="status ready">HISTORY ONLY</span>`:`<button class="toggle ${entry.active?"on":""}" data-action="toggle-context" data-id="${entry.id}"></button>`}</div><div class="context-content">${escapeHtml(entry.content)}</div>${entry.type==="CUSTOM"||entry.type==="AI_NOTE"?`<button class="btn red small-btn mono" style="margin-top:11px" data-action="remove-context" data-id="${entry.id}">DELETE ${entry.type==="AI_NOTE"?"AI NOTE":"CUSTOM CONTEXT"}</button>`:""}</div>`).join("")}</div></section>`;
   };
 
   const assetsHtml=()=>{
@@ -2829,6 +2891,8 @@ ${localSafeReply(text)}`,createdAt:now(),model:"ACC Local Fallback"});
       case"configure-publish-access":configurePublishAccess();break;
       case"test-publish-endpoint":testPublishEndpointHealth();break;
       case"add-context":addContext();break;
+      case"cloud-knowledge-pull":syncCloudKnowledge("pull");break;
+      case"cloud-knowledge-push":syncCloudKnowledge("push");break;
       case"toggle-context":toggleContext(data.id);break;
       case"remove-context":removeContext(data.id);break;
       case"add-schedule":addSchedule();break;
