@@ -53,6 +53,7 @@ on:
       - 'worker-brain-runtime-rescue-v9.js'
       - 'worker-produce-access-guard-v1.js'
       - 'scripts/produce-e2e-smoke.mjs'
+      - 'scripts/owner-access-regression.mjs'
       - 'worker-channel-master-authority-v1.js'
       - 'worker-contract-router-v258.js'
       - 'worker-contract-router-v259.js'
@@ -242,7 +243,8 @@ jobs:
           grep -q 'boundImagePrompt' worker-brain-runtime-rescue-v9.js
 
           # Outermost access guard: P/C rescue paths cannot bypass owner auth.
-          grep -q 'PRODUCE_OWNER_ACCESS_GUARD_V1' worker-produce-access-guard-v1.js
+          grep -q 'PRODUCE_OWNER_ACCESS_GUARD_V2' worker-produce-access-guard-v1.js
+          node scripts/owner-access-regression.mjs
           grep -q 'worker-produce-access-guard-v1.js' worker-roblox-publish-probe-v1.js
           grep -q 'AI ACCESS REQUIRED' produce-copilot-v2578.js
           grep -q 'acc-ai-access-requested' produce-copilot-v2578.js
