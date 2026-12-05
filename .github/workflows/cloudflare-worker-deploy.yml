@@ -12,6 +12,7 @@ on:
       - '.assetsignore'
       - 'assets/**'
       - 'wrangler.jsonc'
+      - 'scripts/owner-access-regression.mjs'
       - 'ACC-OS-X-AUTHORITY.md'
       - '.github/workflows/cloudflare-worker-deploy.yml'
   workflow_dispatch:
@@ -86,7 +87,8 @@ jobs:
           grep -q 'POSTER_CANVAS_ENCODE' produce-copilot-v2578.js
           grep -q 'produce-copilot-v2578.js?rev=BUILD257_8_R4_OWNER_UPLOAD_DURABLE_PUBLISH' release-version-v257.js
           grep -q 'BRAIN_RUNTIME_RESCUE_V9_1_HERO_IMAGE_PROMPT_LIMIT' worker-brain-runtime-rescue-v9.js
-          grep -q 'PRODUCE_OWNER_ACCESS_GUARD_V1' worker-produce-access-guard-v1.js
+          grep -q 'PRODUCE_OWNER_ACCESS_GUARD_V2' worker-produce-access-guard-v1.js
+          node scripts/owner-access-regression.mjs
           grep -q 'worker-produce-access-guard-v1.js' worker-roblox-publish-probe-v1.js
           grep -q 'KAI_ONE_ROBLOX_MAP_ICON_PROXY_V3_MOUNT_BBYA_CORRECT_PLACE' worker-map-icon-proxy-v1.js
           grep -q 'worker-roblox-publish-probe-v1.js' wrangler.jsonc
@@ -207,6 +209,7 @@ jobs:
           grep -Fq '"produceAccessGuard":"ACTIVE"' <<<"$PRODUCE_HEALTH"
           grep -Fq '"aiBinding":true' <<<"$PRODUCE_HEALTH"
           grep -Fq '"accessSecretConfigured":true' <<<"$PRODUCE_HEALTH"
+          grep -Fq '"authPolicy":"FAIL_CLOSED"' <<<"$PRODUCE_HEALTH"
 
           QUICK="$(curl --fail --silent --show-error --max-time 30 "$BASE_URL/home-quick-access-v1.js")"
           PROJECTS="$(curl --fail --silent --show-error --max-time 30 "$BASE_URL/my-projects-launcher-v1.js")"
