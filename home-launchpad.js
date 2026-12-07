@@ -9,6 +9,7 @@
   const isDesktop = () => Boolean(window.ACCPlatform?.isDesktop || document.documentElement.classList.contains("acc-desktop-mode"));
 
   const apps = [
+    {key:"acc-virtual-hq", title:"Virtual HQ", accent:"#38e5ee", fallback:"HQ", web:"https://hq.nadmo.id/", kind:"HQ PROTOTYPE"},
     {key:"cleaner", title:"ACC Cleaner", accent:"#38bdf8", fallback:"CLN", native:["com.acc.cleaner"]},
     {key:"dj", title:"ACC DJ", accent:"#f8fafc", fallback:"DJ", icon:"https://raw.githubusercontent.com/balinightlife666-web/DJ-AM/main/icon-192.png", web:"https://dj-am.ardarawk.workers.dev/"},
     {key:"entego", title:"ENTEGO", accent:"#ff7a18", fallback:"E", icon:"https://entego-pwa.ardarawk.workers.dev/icon-512.png?v=79", web:"https://entego-pwa.ardarawk.workers.dev/", syncKey:"entego"},
@@ -101,7 +102,7 @@
         <span class="acc-launch-icon-fallback">${app.fallback}</span>
       </div>
       <div class="acc-launch-title">${app.title}</div>
-      <div class="acc-launch-kind">${IS_NATIVE_SHELL&&app.native?.length?"APK":app.web?(desktop?"PC READY • WEB":"WEB / PWA"):(desktop?"ANDROID ONLY":"APK • ANDROID")}</div>`;
+      <div class="acc-launch-kind">${app.kind||(IS_NATIVE_SHELL&&app.native?.length?"APK":app.web?(desktop?"PC READY • WEB":"WEB / PWA"):(desktop?"ANDROID ONLY":"APK • ANDROID"))}</div>`;
     const img=button.querySelector("img");
     img?.addEventListener("error",()=>{img.style.display="none";},{once:true});
     button.addEventListener("click",()=>launch(app));
