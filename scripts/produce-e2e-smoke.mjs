@@ -62,7 +62,7 @@ function ok(condition,message){if(!condition)throw new Error(message);}
 
 const denied=await call(body("ch-titik-tanya","Titik Tanya","P",{material:"Judul: X\nMateri: Y"}),false);
 ok(denied.res.status===401,"P without owner access must be 401");
-ok(String(denied.data.produceAccessGuard||"").includes("PRODUCE_OWNER_ACCESS_GUARD_V1"),"outer auth guard marker missing");
+ok(String(denied.data.produceAccessGuard||"").includes("PRODUCE_OWNER_ACCESS_GUARD_V2"),"outer auth guard marker missing");
 
 const singleK=await call(body("ch-titik-tanya","Titik Tanya","K"));
 ok(singleK.res.ok&&singleK.data.ok&&singleK.data.kind==="material","single K failed");
@@ -89,7 +89,7 @@ ok(batchC.res.ok&&batchC.data.ok&&batchC.data.kind==="caption_batch"&&batchC.dat
 
 console.log(JSON.stringify({
   pass:true,
-  guard:"PRODUCE_OWNER_ACCESS_GUARD_V1",
+  guard:"PRODUCE_OWNER_ACCESS_GUARD_V2",
   single:{K:singleK.data.kind,P:singleP.data.kind,C:singleC.data.kind},
   batch:{K:batchK.data.kind,P:batchP.data.posters.length,C:batchC.data.captions.length}
 },null,2));

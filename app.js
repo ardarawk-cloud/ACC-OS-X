@@ -1824,20 +1824,29 @@ Operational rules:
     const match=text.match(/https:\/\/[^\s<>"]+\.(?:png|jpe?g|webp)(?:\?[^\s<>"]*)?/i);
     return match?.[0]||null;
   };
+  const publishRunAsset = (channelId,stage) => {
+    const start=Date.parse(workflowFor(channelId).startedAt||"");
+    if(!Number.isFinite(start))return null;
+    return state.assets.find(item=>item.channelId===channelId&&item.stage===stage&&item.output&&Date.parse(item.createdAt||"")>=start&&(stage!=="POSTER"||item.mediaBase64||directImageUrlFromAsset(item)))||null;
+  };
   const hasRealPosterMedia = channelId => {
-    const asset=latestAssetByStage(channelId,"POSTER");
+    const asset=publishRunAsset(channelId,"POSTER");
     return Boolean(asset?.mediaBase64 || directImageUrlFromAsset(asset));
   };
 
   const buildPublishPayload = job => {
     const target=publishTargetForChannel(job.channelId)||null;
-    const captionAsset=latestAssetByStage(job.channelId,"CAPTION");
-    const posterAsset=latestAssetByStage(job.channelId,"POSTER");
-    const message=sanitizeSocialText(captionAsset?.output||`ACC OS X publish test — ${job.channelName}`);
+    if(!target?.pageId&&!target?.instagramAccountId)throw new Error("PUBLISH_TARGET_REQUIRED");
+    if(job.sourceWorkflowRunKey!==workflowRunKey(job.channelId))throw new Error("PUBLISH_WORKFLOW_MISMATCH");
+    const captionAsset=publishRunAsset(job.channelId,"CAPTION");
+    const posterAsset=publishRunAsset(job.channelId,"POSTER");
+    const message=sanitizeSocialText(captionAsset?.output||"");
+    if(!message)throw new Error("PUBLISH_CURRENT_CAPTION_REQUIRED");
     const assetMediaUrl=directImageUrlFromAsset(posterAsset);
     const imageBase64=posterAsset?.mediaBase64||null;
     const mimeType=posterAsset?.mimeType||"image/jpeg";
     const mediaUrl=imageBase64?null:assetMediaUrl;
+    if(!imageBase64&&!mediaUrl)throw new Error("PUBLISH_CURRENT_POSTER_REQUIRED");
     return {
       ...job,
       target,
@@ -1845,7 +1854,7 @@ Operational rules:
       pageName:target?.pageName||null,
       content:{message,mediaUrl,imageBase64,mimeType},
       clientRevision:PACKAGE_REVISION,
-      mediaSource:imageBase64?"AI_IMAGE_BASE64":assetMediaUrl?"POSTER_ASSET":"ALPHA2_TEST_MEDIA"
+      mediaSource:imageBase64?"AI_IMAGE_BASE64":"POSTER_ASSET"
     };
   };
 
@@ -1854,6 +1863,14 @@ Operational rules:
     const connector=String(job.connector||"").toUpperCase();
     const postId=String(job.externalPostId||"").toLowerCase();
     return connector==="MOCK" || connector==="SERVER_MOCK" || postId.startsWith("mock_") || postId.startsWith("server_mock_");
+  };
+
+  const verifiedPublishReceipt = (data,expectedConnector) => {
+    const connector=String(data?.connector||expectedConnector||"").toUpperCase();
+    const postId=String(data?.externalPostId||"").trim();
+    if(!data?.ok||data.mock===true||/mock|simulat|test/i.test([data.mode,data.publishMode,connector].filter(Boolean).join(" ")))throw new Error("PUBLISH_REAL_RECEIPT_REQUIRED");
+    if(!["META_FACEBOOK","META_INSTAGRAM"].includes(connector)||connector!==String(expectedConnector||"").toUpperCase()||!/^\d+(?:_\d+)?$/.test(postId))throw new Error("PUBLISH_RESPONSE_MISSING_POST_ID_OR_TARGET");
+    return {connector,postId,publishedAt:data.publishedAt||now()};
   };
 
   const runServerPublishWorkflow = async channelId => {
@@ -1890,8 +1907,9 @@ Operational rules:
         ].filter(Boolean).join(" | ");
         throw new Error(detail||`HTTP ${response.status}`);
       }
+      const receipt=verifiedPublishReceipt(data,target?.connector||"META_FACEBOOK");
       const current=state.publishJobs.find(item=>item.id===job.id);if(!current)return;
-      current.status="PUBLISHED";current.connector=data.connector||job.connector||"SERVER";current.externalPostId=data.externalPostId;current.publishedAt=data.publishedAt||now();current.updatedAt=now();
+      current.status="PUBLISHED";current.connector=receipt.connector;current.externalPostId=receipt.postId;current.publishedAt=receipt.publishedAt;current.updatedAt=now();
       current.publishMode=data.publishMode||null;
       addActivity(`publish.succeeded → ${current.connector} → ${current.externalPostId}`,current.channelId,"PUBLISHING");
       notify(current.connector==="META_FACEBOOK"?"FACEBOOK PUBLISH SUCCESS":"Connector API PASS",`${current.channelName} → ${current.externalPostId}`,"SUCCESS");
